@@ -133,8 +133,8 @@
 		Servicio de certificados que tarda 30 s & \guia{Empeora: Llamada bloquea flujo} & \guia{No cambia} & \guia{Empeora: por timeouts en cadena} & \guia{Resuelve: guarda cuando responde el servicio} \\
 		Cortes de internet de 10 a 40 min & \guia{No cambia: Necesitan conexión al servidor central} & \guia{No cambia: SOA no permite registrar sin internet} & \guia{Empeora: Sin internet las llamadas al servidor no llegan} & \guia{Resuelve: guarda lotes localmente y los envia al reconectar} \\
 		Actualizar sin detener el sistema & \guia{Empeora: una actualización puede detener los módulos} & \guia{Resuelve/Parcial: Se actualiza el servicio a la vez} & \guia{Resuelve: se actualiza cada servicio por separado} & \guia{Resuelve: Se actualiza cada servicio por separado} \\
-		Equipo de 4 desarrolladores & \guia{Resuelve: son pocos módulos para 4} & \guia{Empeora: hay que coordinar servicios y reglas} & \guia{...} & \guia{...} \\
-		Costo de operación con 3 servidores & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+		Equipo de 4 desarrolladores & \guia{Resuelve: son pocos módulos para 4} & \guia{Empeora: hay que coordinar servicios y reglas} & \guia{Empeora: 4 tendrian que mantener muchos servicios} & \guia{Resuelve/Parcial: Se limita a pocos servicios} \\
+		Costo de operación con 3 servidores & \guia{Resuelve: usa menos componentes} & \guia{Empeora: por la suma de costos y trabajo para 3 servidores} & \guia{Empeora: por el presupuesto de separar y vigilar servicios} & \guia{Resuelve/Parcial: si se agrupan servicios, pero el broker consume recursos} \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
@@ -142,13 +142,13 @@
 \end{respuesta}
 
 \begin{respuesta}[a.2 -- Decisión y opciones descartadas]
-	\textbf{Opción elegida (o combinación):} \guia{...}
+	\textbf{Opción elegida (o combinación):} \guia{Mantengo lotes, calidad y pagos como módulos de una misma aplicacion central, separo el portal para que sus consultas no compitan con los registros. Uso una cola RabbitMQ para certificados y pagos ya que guarda las tareas y permite procesarlas despues.}
 	\vspace{0.8cm}
 
-	\textbf{Por qué descarto cada una de las otras opciones (con datos del caso):} \guia{...}
+	\textbf{Por qué descarto cada una de las otras opciones (con datos del caso):} \guia{Descarto el monolito modular puro: porque portal y registro compartian aplicacion y base de datos, ya hay unos 3000 registros diarios y las consultas vuelve lento el sistema. Descarto SOA completa porque coordinar más servicios seria mucho trabajo para cuatro desarrolladores y 3 servidores. Descarto microservicios que se llaman solo por REST/gRPC porque una llamada requiere que el otro servicio esté disponible. Elijo una combinación para separar el portal y poner certificados/pagos en una cola}
 	\vspace{1.6cm}
 
-	\textbf{Qué pierdo al elegir esta opción:} \guia{...}
+	\textbf{Qué pierdo al elegir esta opción:} \guia{La oficina central puede tardar hasta que vuelva el internet en ver los lotes de un centro. Tambien hay que mantener la cola y resolver reintentos o registros duplicados}
 	\vspace{0.8cm}
 \end{respuesta}
 
@@ -158,17 +158,21 @@
 \begin{respuesta}[b.1 -- Diagrama de componentes y comunicación]
 	\guia{Reemplace el esqueleto por su diagrama. Use líneas continuas para comunicación sincrónica y discontinuas para asíncrona.}
 
-	\begin{center}
+\begin{center}
 		\begin{tikzpicture}[
 			comp/.style={draw=uteqBlue, fill=uteqBlue!6, rounded corners=2pt, minimum width=3cm, minimum height=0.9cm, align=center, font=\small},
 			sinc/.style={-{Stealth}, thick, uteqBlue},
 			asinc/.style={-{Stealth}, thick, dashed, uteqTeal}
 			]
-			\node[comp] (c1) {Componente 1};
-			\node[comp, right=1.6cm of c1] (c2) {Componente 2};
-			\node[comp, below=1.2cm of c1] (c3) {Componente 3};
-			\draw[sinc] (c1) -- node[above, font=\scriptsize]{protocolo} (c2);
-			\draw[asinc] (c1) -- node[left, font=\scriptsize]{evento} (c3);
+			\node[comp] (c1) {Centros de acopio\\captura + outbox};
+			\node[comp, right=1.6cm of c1] (c2) {Núcleo modular\\lotes + calidad + pagos};
+			\node[comp, below=1.2cm of c1] (c3) {RabbitMQ\\workers};
+						\draw[asinc] (c1) -- node[above, font=\scriptsize]{lotes pendientes} (c2);
+            \draw[asinc] (c2) -- node[left, font=\scriptsize]{tareas} (c3);
+            \node[comp, right=1.6cm of c2] (c4) {Portal\\consulta REST};
+            \draw[sinc] (c4) -- node[above, font=\scriptsize]{lectura} (c2);
+            \node[comp, below=1.2cm of c4] (c5) {Servicio externo\\certificado};
+            \draw[asinc] (c3) -- node[below, font=\scriptsize]{solicitud} (c5);
 		\end{tikzpicture}
 	\end{center}
 \end{respuesta}
@@ -179,11 +183,11 @@
 		\toprule
 		\textbf{Función del caso} & \textbf{¿Separada o junta?} & \textbf{Con qué componente queda y por qué} \\
 		\midrule
-		Registro de lotes (acopio) & \guia{...} & \guia{...} \\
-		Control de calidad & \guia{...} & \guia{...} \\
-		Pago a productores & \guia{...} & \guia{...} \\
-		Certificado fitosanitario & \guia{...} & \guia{...} \\
-		Portal de compradores & \guia{...} & \guia{...} \\
+		Registro de lotes (acopio) & \guia{Separada del centro} & \guia{El centro guarda localmente, envia los lotes al recuperar internet} \\
+		Control de calidad & \guia{Junto a lotes} & \guia{Misma aplicación central, ambos usan el estado del lote} \\
+		Pago a productores & \guia{Modulo junto, tarea aparte} & \guia{Se queda en el núcleo, la cola avisa el worker cuando la calidad aprueba} \\
+		Certificado fitosanitario & \guia{Separada} & \guia{Un proceso en segundo plano lo solicita, no frena pagos ni registros} \\
+		Portal de compradores & \guia{Separada} & \guia{Servicio y  recursos propios para consultar el estado del lote} \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
@@ -199,10 +203,10 @@
 		\toprule
 		\textbf{Interacción} & \textbf{Síncrona o asíncrona} & \textbf{Tecnología} & \textbf{Si el receptor está caído} & \textbf{Justificación con datos del caso} \\
 		\midrule
-		1. El centro de acopio registra un lote & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		2. Se solicita el certificado al servicio externo & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		3. Un comprador consulta el estado de su lote & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		4. Al aprobarse la calidad, se genera el pago & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+		1. El centro de acopio registra un lote & \guia{Síncrona en el centro, envio asíncrono a central} & \guia{Almacén local + cola RabbitMQ} & \guia{El centro conserva el lote y lo reenvía cuando vuelve el internet} & \guia{Hay 5 centros y cada corte puede durar hasta 40 minutos} \\
+		2. Se solicita el certificado al servicio externo & \guia{Asíncrona} & \guia{Cola RabbitMQ} & \guia{La cola conserva la solicitud, el worker reintenta y la marca pendiente} & \guia{El certificado tarda hasta 30 segundos, el registro y pago deben seguir} \\
+		3. Un comprador consulta el estado de su lote & \guia{Síncrona} & \guia{REST el servicio de consulta} & \guia{Si el servicio cae, muestra que no está disponible y permite reintentar} & \guia{El comprador espera una respuesta, separar consultas protege los 3000 registros diarios} \\
+		4. Al aprobarse la calidad, se genera el pago & \guia{Asíncrona} & \guia{Cola RabbitMQ} & \guia{La cola conserva la tarea, al volver se procesa una sola vez por ID} & \guia{El caso dice que certificado bloqueados frenan pagos, la cola evita esa espera} \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
@@ -210,8 +214,8 @@
 \end{respuesta}
 
 \begin{respuesta}[c.2 -- ¿Cola de mensajes o registro de eventos?]
-	\textbf{Para las interacciones asíncronas elijo:} \guia{cola de mensajes / registro de eventos / ambos.}\\
-	\textbf{Justificación (orden de los mensajes, si hay que volver a leer eventos pasados, número de consumidores, costo de operación):} \guia{...}
+	\textbf{Para las interacciones asíncronas elijo:} \guia{cola de mensajes (RabbitMQ)}\\
+	\textbf{Justificación (orden de los mensajes, si hay que volver a leer eventos pasados, número de consumidores, costo de operación):} \guia{Porque las solicitudes de certificado y pago son tareas que deben completarse una vez, aunque el receptor esté temporalmente caido, RabbitMQ puede guardar la tarea, volver a intentarla y avisar al sistema cuando fue recibida. No hace falta en este caso guardar un historial de eventos para reproducirlo después ni distribuirlo a muchos grupos de lectores, Kafka añadiria trabajo operativo que el equipo de 4 personas y 3 servidores no necesitan.}
 	\vspace{1.2cm}
 \end{respuesta}
 
