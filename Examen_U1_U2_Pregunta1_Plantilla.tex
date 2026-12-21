@@ -228,10 +228,10 @@
 		\toprule
 		\textbf{Contenedor (servicio)} & \textbf{Servidor} & \textbf{Red(es)} & \textbf{Volumen} & \textbf{Por qué ahí} \\
 		\midrule
-		\guia{...} & \guia{S1/S2/S3} & \guia{...} & \guia{sí/no} & \guia{...} \\
-		\guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		\guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		\guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+		\guia{Aplicación local de captura} & \guia{S1,S2,S3} & \guia{Red Local, síncrona con central} & \guia{sí} & \guia{Permite registrar cuando el internet se cae} \\
+		\guia{Aplicación central: lotes, calidad, pagos} & \guia{S1} & \guia{Red interna} & \guia{no} & \guia{Atiende registros y operaciones internas} \\
+		\guia{Base de datos MySQL} & \guia{S2} & \guia{Red interna, solo aplicaciones} & \guia{sí} & \guia{Conserva datos si se reemplaza el contenedor} \\
+		\guia{RabbitMQ y procesos de certificado/pago} & \guia{S2} & \guia{Red interna} & \guia{sí} & \guia{Conserva solicitudes mientras el servicio externo no responde} \\ \guia{Portal y servicio de consulta} & \guia{S3} & \guia{Red pública y red interna} & \guia{sí} & \guia{Las visitas no consumen CPU del servidor de registro} \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
@@ -239,10 +239,10 @@
 \end{respuesta}
 
 \begin{respuesta}[d.2 -- Justificación]
-	\textbf{Cómo evito que el portal afecte al registro de lotes:} \guia{...}
+	\textbf{Cómo evito que el portal afecte al registro de lotes:} \guia{El portal y su servicio de consulta van en S3, limitando recursos, así cuando entran muchos compradores la carga principal queda fuera de S1, que recibe los registros. El portal consulta una copia de lectura o caché en lugar de pedir cada dato a la base de datos usada para registrar.}
 	\vspace{0.8cm}
 
-	\textbf{Cómo actualizo un servicio sin perder datos:} \guia{...}
+	\textbf{Cómo actualizo un servicio sin perder datos:} \guia{Guardo la base de datos y los mensajes de RabbitMQ en volúmenes persistentes, fuera de los contenedores, al actualizar reemplazo solo el contenedor de servicio, de uno en uno, los datos permanecen en los volúmenes y tengo copias de seguridad para restaurar en cualquier caso.}
 	\vspace{0.8cm}
 \end{respuesta}
 
@@ -250,14 +250,14 @@
 \inciso{e}{0,5/10, Unidad I} Cuando un centro de acopio pierde el internet durante 40 minutos, el sistema queda dividido en dos partes que no se comunican. Decide qué debe priorizar el sistema en ese momento: \textbf{seguir registrando lotes}, aunque la sede central vea datos desactualizados (disponibilidad), o \textbf{rechazar registros} hasta que vuelva la conexión (consistencia). Justifica tu decisión con el modelo CAP. Explica cómo se pondrían de acuerdo los datos cuando vuelva la conexión, por ejemplo qué pasa si el mismo lote se registró dos veces.
 
 \begin{respuesta}[e -- Decisión según el modelo CAP]
-	\textbf{Mi sistema prioriza:} \guia{disponibilidad (AP) / consistencia (CP).}\\
-	\textbf{Justificación con el modelo CAP y los datos del caso:} \guia{...}
+	\textbf{Mi sistema prioriza:} \guia{disponibilidad (AP).}\\
+	\textbf{Justificación con el modelo CAP y los datos del caso:} \guia{En CAP, cuando se corta la comunicación entre el centro y la oficina central, no se puede garantizar al mismo tiempo que ambos tengan datos idénticos y que el centro siga aceptando registros. Elijo disponibilidad, porque el corte puede durar hasta 40 minutos y los 5 centros deben poder anotar los aproximadamente 3000 lotes diarios de cosecha}
 	\vspace{1.0cm}
 
-	\textbf{Cómo se reconcilian los datos al volver la conexión:} \guia{...}
+	\textbf{Cómo se reconcilian los datos al volver la conexión:} \guia{Cuando vuelve el internet, el programa envia cada lote guardado en el centro y espera confirmacion de la oficina central para revisión en vez de reemplazarlos sin aviso}
 	\vspace{1.0cm}
 
-	\textbf{Cómo evito que un lote quede registrado dos veces:} \guia{...}
+	\textbf{Cómo evito que un lote quede registrado dos veces:} \guia{Al guardar un lote, el centro le asigna un identificador único y conserva el mismo identificador en cada reenvío. La base central rechaza una segunda copia con el mismo identificador, si dos centros anotan por separado el mismo lote fisico, se comparan productor, fecha, peso, y recibo, una persona podria confirmar cual registro conservar y queda constancia de la desición}
 	\vspace{0.8cm}
 \end{respuesta}
 
